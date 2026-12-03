@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123c36">
+<title>Tasbih Digital</title>
+<style>
+  :root {
+    --latar: #123c36;
+    --latar-dalam: #0c2c28;
+    --garis: #2b5b52;
+    --teks: #eef3ea;
+    --teks-redup: #a9c2b8;
+    --kuningan: #e0b558;
+    --lcd: #bccfa9;
+    --lcd-angka: #172419;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html { background: var(--latar); }
+  body {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--latar);
+    color: var(--teks);
+    font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, .arena:focus-visible { outline: 3px solid var(--kuningan); outline-offset: 3px; }
+
+  .app {
+    width: 100%;
+    max-width: 440px;
+    margin: auto;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 820px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 1.2rem; font-weight: 650; }
+  .opsi { display: flex; gap: 6px; }
+  .opsi button {
+    background: transparent;
+    border: 1px solid var(--garis);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: .8rem;
+    color: var(--teks-redup);
+  }
+  .opsi button[aria-pressed="true"] { border-color: var(--kuningan); color: var(--kuningan); }
+
+  /* Layar penghitung */
+  .layar {
+    background: var(--lcd);
+    border: 6px solid var(--latar-dalam);
+    border-radius: 18px;
+    padding: 12px 16px 8px;
+    color: var(--lcd-angka);
+    text-align: center;
+    box-shadow: inset 0 3px 10px rgba(0,0,0,.28);
+  }
+  .angka { display: flex; justify-content: center; gap: 8px; height: 62px; }
+  .angka svg { height: 100%; width: auto; transform: skewX(-4deg); }
+  .angka polygon { fill: var(--lcd-angka); opacity: .08; }
+  .angka polygon.nyala { opacity: 1; }
+  .keterangan { font-size: .88rem; font-weight: 600; margin-top: 6px; min-height: 1.3em; }
+
+  /* Pilihan mode */
+  .mode {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--latar-dalam);
+    border-radius: 14px;
+    padding: 4px;
+  }
+  .mode button { border: 0; background: transparent; border-radius: 11px; padding: 9px; font-weight: 600; color: var(--teks-redup); }
+  .mode button[aria-selected="true"] { background: var(--teks); color: var(--latar-dalam); }
+
+  /* Area utama */
+  .panggung { flex: 1 1 0; min-height: 270px; display: flex; flex-direction: column; }
+
+  .area-klik { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+  .cincin-wrap { position: relative; width: min(100%, 260px); aspect-ratio: 1; }
+  .cincin { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .cincin circle { fill: none; stroke-width: 5; }
+  .cincin .dasar { stroke: var(--latar-dalam); }
+  .cincin .isi { stroke: var(--kuningan); stroke-linecap: round; transition: stroke-dashoffset .15s; }
+  .tombol-hitung {
+    position: absolute;
+    inset: 9%;
+    border-radius: 50%;
+    border: 0;
+    background: radial-gradient(circle at 36% 28%, #f6fbf2, #cfddcf 55%, #9db5a6);
+    color: var(--latar-dalam);
+    font-size: 1.7rem;
+    font-weight: 700;
+    box-shadow: 0 10px 0 #5f7d70, 0 18px 24px rgba(0,0,0,.35);
+    transition: transform .06s, box-shadow .06s;
+  }
+  .tombol-hitung:active, .tombol-hitung.tekan { transform: translateY(8px); box-shadow: 0 2px 0 #5f7d70, 0 6px 10px rgba(0,0,0,.35); }
+
+  .arena {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+    border-radius: 18px;
+    background: var(--latar-dalam);
+  }
+  .arena:active { cursor: grabbing; }
+  .benang-wrap {
+    position: absolute; inset: 0;
+    -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent);
+            mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent);
+    pointer-events: none;
+  }
+  .benang { position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: #cdb98a; }
+  .manik {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse at 34% 27%, rgba(255,232,200,.75), rgba(255,232,200,0) 26%),
+      repeating-radial-gradient(ellipse at 120% 50%, rgba(0,0,0,0) 0 5px, rgba(40,14,2,.22) 6px 7px),
+      radial-gradient(circle at 38% 32%, #b8703a, #7a3d1b 48%, #321406 100%);
+    box-shadow: 0 5px 8px rgba(0,0,0,.45);
+    will-change: transform;
+  }
+  .manik.penanda {
+    background:
+      radial-gradient(ellipse at 34% 27%, rgba(255,250,225,.95), rgba(255,250,225,0) 28%),
+      radial-gradient(circle at 38% 32%, #f6d889, #c5923a 52%, #5f3d0c 100%);
+  }
+  .petunjuk { text-align: center; font-size: .82rem; color: var(--teks-redup); padding-top: 8px; }
+
+  /* Bagian bawah */
+  .target { display: flex; align-items: center; gap: 8px; }
+  .target span { font-size: .85rem; color: var(--teks-redup); margin-right: 2px; }
+  .target button {
+    flex: 1;
+    background: transparent;
+    border: 1px solid var(--garis);
+    border-radius: 10px;
+    padding: 7px 0;
+    font-size: .9rem;
+  }
+  .target button[aria-pressed="true"] { background: var(--kuningan); border-color: var(--kuningan); color: #2a1c03; font-weight: 700; }
+  .reset {
+    background: transparent;
+    border: 2px solid #e59a8b;
+    color: #ffc3b7;
+    border-radius: 14px;
+    padding: 11px;
+    font-weight: 650;
+  }
+  .reset:disabled { opacity: .4; cursor: default; }
+
+  dialog {
+    margin: auto;
+    width: min(88vw, 320px);
+    border: 0;
+    border-radius: 18px;
+    padding: 22px;
+    background: var(--teks);
+    color: var(--latar-dalam);
+    text-align: center;
+  }
+  dialog::backdrop { background: rgba(3,18,15,.72); }
+  dialog h2 { font-size: 1.15rem; margin-bottom: 8px; }
+  dialog p { font-size: .92rem; margin-bottom: 18px; }
+  dialog .aksi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  dialog button { border-radius: 12px; padding: 10px; font-weight: 650; border: 2px solid var(--latar-dalam); background: transparent; }
+  dialog button.ya { background: #a83422; border-color: #a83422; color: #fff; }
+
+  @media (max-height: 680px) {
+    .app { height: auto; max-height: none; gap: 9px; }
+    .panggung { flex: none; height: 300px; }
+    .angka { height: 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header>
+    <h1>Tasbih Digital</h1>
+    <div class="opsi">
+      <button id="btnSuara" type="button" aria-pressed="true">Suara</button>
+      <button id="btnGetar" type="button" aria-pressed="true">Getar</button>
+    </div>
+  </header>
+
+  <section class="layar">
+    <div class="angka" id="angka" role="img" aria-label="Hitungan 0"></div>
+    <p class="keterangan" id="keterangan" aria-live="polite"></p>
+  </section>
+
+  <div class="mode" role="tablist" aria-label="Pilih mode">
+    <button id="tabKlik" type="button" role="tab" aria-selected="true">Klik</button>
+    <button id="tabUsap" type="button" role="tab" aria-selected="false">Usap</button>
+  </div>
+
+  <div class="panggung">
+    <div class="area-klik" id="areaKlik" role="tabpanel">
+      <div class="cincin-wrap">
+        <svg class="cincin" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="dasar" cx="50" cy="50" r="47"/>
+          <circle class="isi" id="isiCincin" cx="50" cy="50" r="47"/>
+        </svg>
+        <button class="tombol-hitung" id="btnHitung" type="button">Hitung</button>
+      </div>
+    </div>
+
+    <div class="arena" id="arena" role="tabpanel" tabindex="0" aria-label="Tasbih usap. Tekan panah bawah untuk menambah, panah atas untuk mengurangi." hidden>
+      <div class="benang-wrap" id="benangWrap"><div class="benang"></div></div>
+    </div>
+    <p class="petunjuk" id="petunjuk"></p>
+  </div>
+
+  <div class="target" role="group" aria-label="Target hitungan">
+    <span>Target</span>
+    <button type="button" data-target="33">33</button>
+    <button type="button" data-target="99">99</button>
+    <button type="button" data-target="100">100</button>
+    <button type="button" data-target="0">Bebas</button>
+  </div>
+
+  <button class="reset" id="btnReset" type="button">Reset hitungan</button>
+</main>
+
+<dialog id="dialogReset" aria-labelledby="judulReset">
+  <h2 id="judulReset">Reset hitungan?</h2>
+  <p id="pesanReset"></p>
+  <div class="aksi">
+    <button type="button" id="btnBatal">Batal</button>
+    <button type="button" class="ya" id="btnYa">Ya, reset</button>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  var KUNCI = "tasbihDigital.v1";
+  var MAKS = 99999;
+  var el = function (id) { return document.getElementById(id); };
+
+  var state = { count: 0, target: 33, mode: "klik", suara: true, getar: true };
+
+  // Ambil data tersimpan (kalau browser mengizinkan)
+  try {
+    var s = JSON.parse(localStorage.getItem(KUNCI));
+    if (s) {
+      if (Number.isInteger(s.count) && s.count >= 0 && s.count <= MAKS) state.count = s.count;
+      if ([0, 33, 99, 100].indexOf(s.target) !== -1) state.target = s.target;
+      if (s.mode === "klik" || s.mode === "usap") state.mode = s.mode;
+      if (typeof s.suara === "boolean") state.suara = s.suara;
+      if (typeof s.getar === "boolean") state.getar = s.getar;
+    }
+  } catch (e) {}
+
+  function simpan() {
+    try { localStorage.setItem(KUNCI, JSON.stringify(state)); } catch (e) {}
+  }
+
+  /* ---------- Layar angka tujuh segmen ---------- */
+  var SEGMEN = {
+    a: "7,2 33,2 28,8 12,8",
+    b: "34,3 38,7 36,31 33,34 29,30 29,9",
+    c: "33,36 36,39 34,63 30,67 26,61 27,40",
+    d: "9,62 25,62 29,68 4,68",
+    e: "3,36 8,40 8,61 3,67 1,63 2,39",
+    f: "6,3 11,9 10,30 5,34 3,31 4,7",
+    g: "8,35 12,32 28,32 31,35 27,38 11,38"
+  };
+  var DIGIT = ["abcdef","bc","abged","abgcd","fgbc","afgcd","afgedc","abc","abcdefg","abfgcd"];
+
+  function gambarAngka(n) {
+    var teks = String(n);
+    var lebar = Math.max(4, teks.length);
+    while (teks.length < lebar) teks = " " + teks;
+    var html = "";
+    for (var i = 0; i < teks.length; i++) {
+      var aktif = teks[i] === " " ? "" : DIGIT[+teks[i]];
+      html += '<svg viewBox="0 0 40 70" aria-hidden="true">';
+      for (var k in SEGMEN) {
+        html += '<polygon points="' + SEGMEN[k] + '"' + (aktif.indexOf(k) !== -1 ? ' class="nyala"' : "") + "/>";
+      }
+      html += "</svg>";
+    }
+    el("angka").innerHTML = html;
+    el("angka").setAttribute("aria-label", "Hitungan " + n);
+  }
+
+  /* ---------- Suara dan getar ---------- */
+  var audio = null;
+  function siapkanAudio() {
+    if (!state.suara) return null;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audio) audio = new AC();
+      if (audio.state === "suspended") audio.resume();
+    } catch (e) { audio = null; }
+    return audio;
+  }
+
+  function nada(awal, akhir, durasi, bentuk, volume, tunda) {
+    var a = siapkanAudio();
+    if (!a) return;
+    var t = a.currentTime + (tunda || 0);
+    var o = a.createOscillator();
+    var g = a.createGain();
+    o.type = bentuk;
+    o.frequency.setValueAtTime(awal, t);
+    o.frequency.exponentialRampToValueAtTime(akhir, t + durasi);
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + durasi);
+    o.connect(g);
+    g.connect(a.destination);
+    o.start(t);
+    o.stop(t + durasi);
+  }
+
+  function getar(pola) {
+    if (state.getar && navigator.vibrate) {
+      try { navigator.vibrate(pola); } catch (e) {}
+    }
+  }
+
+  /* ---------- Tampilan ---------- */
+  var KELILING = 2 * Math.PI * 47;
+
+  function perbarui() {
+    var n = state.count, t = state.target;
+    gambarAngka(n);
+
+    var teks, porsi = 0;
+    if (!t) {
+      teks = "Tanpa target";
+    } else {
+      var putaran = Math.floor(n / t);
+      var sisa = n % t;
+      var genap = n > 0 && sisa === 0;
+      porsi = genap ? 1 : sisa / t;
+      if (genap) teks = "Genap " + t + ". Selesai " + putaran + " putaran";
+      else if (putaran > 0) teks = sisa + " dari " + t + ", sudah " + putaran + " putaran";
+      else teks = sisa + " dari " + t;
+    }
+    el("keterangan").textContent = teks;
+
+    var cincin = el("isiCincin");
+    cincin.style.strokeDasharray = KELILING;
+    cincin.style.strokeDashoffset = KELILING * (1 - porsi);
+    cincin.style.visibility = porsi > 0 ? "visible" : "hidden";
+
+    el("btnReset").disabled = n === 0;
+  }
+
+  function ubah(delta) {
+    var baru = Math.min(MAKS, Math.max(0, state.count + delta));
+    if (baru === state.count) return;
+    state.count = baru;
+    simpan();
+    perbarui();
+
+    var capaiTarget = delta > 0 && state.target && baru % state.target === 0;
+    if (capaiTarget) {
+      nada(660, 660, 0.18, "sine", 0.25);
+      nada(990, 990, 0.35, "sine", 0.25, 0.18);
+      getar([120, 80, 220]);
+    } else {
+      if (state.mode === "usap") nada(900, 220, 0.07, "triangle", 0.4);
+      else nada(1500, 1200, 0.04, "square", 0.08);
+      getar(30);
+    }
+  }
+
+  /* ---------- Tasbih usap ---------- */
+  var arena = el("arena");
+  var atas = [], bawah = [];
+  var JUMLAH = 9;
+  var ukur = { d: 50, y1: 100, y2: 250 };
+  var p = 0;          // posisi geser, -1 sampai 1
+  var anim = null;
+  var seret = null;
+
+  function buatManik() {
+    var m = document.createElement("div");
+    m.className = "manik";
+    el("benangWrap").appendChild(m);
+    return m;
+  }
+  for (var i = 0; i < JUMLAH; i++) { atas.push(buatManik()); bawah.push(buatManik()); }
+
+  function hitungUkuran() {
+    var h = arena.clientHeight;
+    if (!h) return;
+    var d = Math.max(40, Math.min(66, h / 7));
+    ukur = { d: d, y1: h * 0.29, y2: h * 0.71 };
+    atas.concat(bawah).forEach(function (m) {
+      m.style.width = (d * 1.08) + "px";
+      m.style.height = d + "px";
+      m.style.marginLeft = (-d * 0.54) + "px";
+    });
+    gambarManik();
+  }
+
+  function taruh(m, y, nomor) {
+    m.style.transform = "translateY(" + (y - ukur.d / 2) + "px)";
+    // setiap manik ke-33 jadi penanda berwarna kuningan
+    m.classList.toggle("penanda", ((nomor % 33) + 33) % 33 === 0);
+  }
+
+  function gambarManik() {
+    var d = ukur.d, y1 = ukur.y1, y2 = ukur.y2, c = state.count;
+    var maju = Math.max(0, p), mundur = Math.max(0, -p);
+    for (var n = 0; n < JUMLAH; n++) {
+      // tumpukan atas: manik yang belum dihitung
+      var ya = (n === 0 && maju > 0)
+        ? y1 + maju * (y2 - y1)
+        : y1 - n * d + maju * d - mundur * d;
+      taruh(atas[n], ya, c + 1 + n);
+
+      // tumpukan bawah: manik yang sudah dihitung
+      var k = n + 1;
+      var yb = (k === 1 && mundur > 0)
+        ? y2 - mundur * (y2 - y1)
+        : y2 + (k - 1) * d + maju * d - mundur * d;
+      taruh(bawah[n], yb, c + 1 - k);
+    }
+  }
+
+  function selesaikan(arah) {
+    p = 0;
+    if (arah !== 0) ubah(arah);
+    gambarManik();
+  }
+
+  function tuntaskanAnimasi() {
+    if (!anim) return;
+    cancelAnimationFrame(anim.id);
+    var arah = anim.tujuan;
+    anim = null;
+    selesaikan(arah);
+  }
+
+  function animasikan(tujuan) {
+    var dari = p, mulai = null;
+    var lama = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 150;
+    anim = { tujuan: tujuan, id: 0 };
+    function langkah(waktu) {
+      if (mulai === null) mulai = waktu;
+      var x = Math.min(1, (waktu - mulai) / lama);
+      p = dari + (tujuan - dari) * (1 - Math.pow(1 - x, 3));
+      gambarManik();
+      if (x < 1) anim.id = requestAnimationFrame(langkah);
+      else tuntaskanAnimasi();
+    }
+    anim.id = requestAnimationFrame(langkah);
+  }
+
+  arena.addEventListener("pointerdown", function (e) {
+    if (seret || e.button > 0) return;
+    e.preventDefault();
+    tuntaskanAnimasi();
+    siapkanAudio();
+    try { arena.setPointerCapture(e.pointerId); } catch (err) {}
+    seret = { id: e.pointerId, awal: e.clientY, y: e.clientY, t: e.timeStamp, v: 0, sudah: false };
+  });
+
+  arena.addEventListener("pointermove", function (e) {
+    if (!seret || e.pointerId !== seret.id || seret.sudah) return;
+    var jeda = e.timeStamp - seret.t;
+    if (jeda > 0) seret.v = (e.clientY - seret.y) / jeda;
+    seret.y = e.clientY;
+    seret.t = e.timeStamp;
+
+    var batasBawah = state.count > 0 ? -1 : 0;
+    p = Math.max(batasBawah, Math.min(1, (e.clientY - seret.awal) / (ukur.y2 - ukur.y1)));
+
+    // satu usapan hanya dihitung satu kali
+    if (p === 1 || p === -1) {
+      seret.sudah = true;
+      selesaikan(p);
+    } else {
+      gambarManik();
+    }
+  });
+
+  function lepas(e) {
+    if (!seret || e.pointerId !== seret.id) return;
+    var g = seret;
+    seret = null;
+    siapkanAudio();
+    if (g.sudah) return;
+    var v = (e.timeStamp - g.t > 100) ? 0 : g.v;
+    var tujuan = 0;
+    if (e.type !== "pointercancel") {
+      if (p > 0.35 || (p > 0.08 && v > 0.45)) tujuan = 1;
+      else if (p < -0.35 || (p < -0.08 && v < -0.45)) tujuan = -1;
+    }
+    animasikan(tujuan);
+  }
+  arena.addEventListener("pointerup", lepas);
+  arena.addEventListener("pointercancel", lepas);
+  arena.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+  if (window.ResizeObserver) new ResizeObserver(hitungUkuran).observe(arena);
+  window.addEventListener("resize", hitungUkuran);
+
+  /* ---------- Mode, target, opsi ---------- */
+  function aturMode(mode) {
+    tuntaskanAnimasi();
+    seret = null;
+    p = 0;
+    state.mode = mode;
+    simpan();
+    var klik = mode === "klik";
+    el("areaKlik").hidden = !klik;
+    arena.hidden = klik;
+    el("tabKlik").setAttribute("aria-selected", klik);
+    el("tabUsap").setAttribute("aria-selected", !klik);
+    el("petunjuk").textContent = klik
+      ? "Ketuk tombol untuk menghitung"
+      : "Usap ke bawah untuk hitung, ke atas untuk mundur";
+    if (!klik) hitungUkuran();
+  }
+  el("tabKlik").addEventListener("click", function () { aturMode("klik"); });
+  el("tabUsap").addEventListener("click", function () { aturMode("usap"); });
+
+  el("btnHitung").addEventListener("click", function () { ubah(1); });
+  el("btnHitung").addEventListener("keydown", function (e) { if (e.repeat) e.preventDefault(); });
+
+  var tombolTarget = document.querySelectorAll("[data-target]");
+  function tandaiTarget() {
+    tombolTarget.forEach(function (b) {
+      b.setAttribute("aria-pressed", +b.dataset.target === state.target);
+    });
+  }
+  tombolTarget.forEach(function (b) {
+    b.addEventListener("click", function () {
+      state.target = +b.dataset.target;
+      simpan();
+      tandaiTarget();
+      perbarui();
+    });
+  });
+
+  el("btnSuara").addEventListener("click", function () {
+    state.suara = !state.suara;
+    simpan();
+    this.setAttribute("aria-pressed", state.suara);
+  });
+  el("btnGetar").addEventListener("click", function () {
+    state.getar = !state.getar;
+    simpan();
+    this.setAttribute("aria-pressed", state.getar);
+    getar(60);
+  });
+
+  /* ---------- Reset ---------- */
+  var dialog = el("dialogReset");
+  function lakukanReset() {
+    state.count = 0;
+    p = 0;
+    simpan();
+    perbarui();
+    gambarManik();
+  }
+  el("btnReset").addEventListener("click", function () {
+    tuntaskanAnimasi();
+    var pesan = "Hitungan " + state.count + " akan kembali ke 0.";
+    if (typeof dialog.showModal === "function") {
+      el("pesanReset").textContent = pesan;
+      dialog.showModal();
+      el("btnBatal").focus();
+    } else if (window.confirm("Reset hitungan? " + pesan)) {
+      lakukanReset();
+    }
+  });
+  el("btnBatal").addEventListener("click", function () { dialog.close(); });
+  el("btnYa").addEventListener("click", function () { lakukanReset(); dialog.close(); });
+
+  /* ---------- Keyboard (laptop) ---------- */
+  document.addEventListener("keydown", function (e) {
+    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    var diTombol = e.target.tagName === "BUTTON";
+    var tambah = e.key === "ArrowDown" || (!diTombol && (e.key === " " || e.key === "Enter"));
+    var kurang = e.key === "ArrowUp" && state.mode === "usap";
+    if (!tambah && !kurang) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (state.mode === "usap") {
+      if (seret) return;
+      tuntaskanAnimasi();
+      if (tambah) animasikan(1);
+      else if (state.count > 0) animasikan(-1);
+    } else {
+      ubah(1);
+      var b = el("btnHitung");
+      b.classList.add("tekan");
+      setTimeout(function () { b.classList.remove("tekan"); }, 90);
+    }
+  });
+
+  /* ---------- Mulai ---------- */
+  el("btnSuara").setAttribute("aria-pressed", state.suara);
+  el("btnGetar").setAttribute("aria-pressed", state.getar);
+  if (!navigator.vibrate) el("btnGetar").hidden = true;
+  tandaiTarget();
+  perbarui();
+  aturMode(state.mode);
+})();
+</script>
+</body>
+</html>
